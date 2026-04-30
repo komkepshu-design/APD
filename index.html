@@ -219,6 +219,10 @@
         <div class="card-header"><div><div class="card-title">Kepatuhan per Area</div><div class="card-sub">Persentase berdasarkan area tindakan</div></div></div>
         <div id="area-progress"></div>
       </div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header"><div><div class="card-title">Kepatuhan per Profesi</div><div class="card-sub">Persentase kepatuhan berdasarkan profesi</div></div></div>
+        <div id="profesi-progress"></div>
+      </div>
       <div class="card">
         <div class="card-header"><div><div class="card-title">Kepatuhan per Unit</div><div class="card-sub">10 unit dengan data terbanyak</div></div></div>
         <canvas id="chart-unit" height="220"></canvas>
@@ -631,7 +635,7 @@ function autoStatus(){
 
 async function loadDashboard(filters={}){
   summaryData=await api({action:'getSummary',...filters});
-  renderStats(filters);renderTrendChart();renderDonutChart();renderAreaProgress();renderUnitChart();
+  renderStats(filters);renderTrendChart();renderDonutChart();renderAreaProgress();renderProfesiProgress();renderUnitChart();
   $('last-sync').textContent='Sync: '+new Date().toLocaleTimeString('id-ID');
 }
 function renderStats(filters={}){
@@ -661,6 +665,35 @@ function renderAreaProgress(){
   if(!areas.length){el.innerHTML='<div class="empty-state"><div class="emoji">📊</div><p>Belum ada data</p></div>';return;}
   el.innerHTML=areas.map(([area,d])=>`<div class="progress-row"><div class="progress-label" title="${area}">${area}</div><div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${d.persen}%;background:${d.persen>=80?'var(--green)':d.persen>=60?'var(--orange)':'var(--red)'}"></div></div><div class="progress-pct">${d.persen}%</div><div style="font-size:.7rem;color:var(--muted);width:50px">${d.total} obs</div></div>`).join('');
 }
+function renderProfesiProgress(){
+  const el=$('profesi-progress');
+  // Hitung byProfesi dari summaryData jika tersedia, atau dari laporanData
+  let profesiMap={};
+  if(summaryData.byProfesi){
+    profesiMap=summaryData.byProfesi;
+  } else if(laporanData&&laporanData.rows){
+    laporanData.rows.forEach(r=>{
+      const p=r['PROFESI']||'Tidak Diketahui';
+      if(!profesiMap[p])profesiMap[p]={patuh:0,tidakPatuh:0,total:0};
+      const s=String(r['Status']||'').toLowerCase();
+      if(s==='patuh')profesiMap[p].patuh++;
+      else if(s.includes('tidak'))profesiMap[p].tidakPatuh++;
+      profesiMap[p].total++;
+    });
+    Object.keys(profesiMap).forEach(p=>{
+      const d=profesiMap[p];
+      d.persen=d.total>0?Math.round(d.patuh/d.total*100):0;
+    });
+  }
+  const entries=Object.entries(profesiMap).sort((a,b)=>b[1].persen-a[1].persen);
+  if(!entries.length){el.innerHTML='<div class="empty-state"><div class="emoji">👤</div><p>Belum ada data profesi</p></div>';return;}
+  el.innerHTML=entries.map(([profesi,d])=>{
+    const persen=d.persen!==undefined?d.persen:(d.total>0?Math.round(d.patuh/d.total*100):0);
+    const total=d.total||(d.patuh+d.tidakPatuh);
+    const color=persen>=80?'var(--green)':persen>=60?'var(--orange)':'var(--red)';
+    return`<div class="progress-row"><div class="progress-label" title="${profesi}" style="width:180px">${profesi}</div><div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${persen}%;background:${color}"></div></div><div class="progress-pct">${persen}%</div><div style="font-size:.7rem;color:var(--muted);width:70px;text-align:right">${d.patuh}/${total} obs</div></div>`;
+  }).join('');
+}
 function renderUnitChart(){
   if(chartUnit)chartUnit.destroy();const units=Object.entries(summaryData.byUnit).sort((a,b)=>b[1].total-a[1].total).slice(0,10);
   const ctx=$('chart-unit').getContext('2d');
@@ -668,7 +701,7 @@ function renderUnitChart(){
   chartUnit=new Chart(ctx,{type:'bar',data:{labels:units.map(u=>u[0]),datasets:[{label:'Patuh',data:units.map(u=>u[1].patuh),backgroundColor:'#43a047',borderRadius:4},{label:'Tidak Patuh',data:units.map(u=>u[1].tidakPatuh),backgroundColor:'#e53935',borderRadius:4}]},options:{responsive:true,plugins:{legend:{position:'bottom'}},scales:{x:{stacked:true,grid:{display:false},ticks:{font:{size:11}}},y:{stacked:true,grid:{color:'#f1f5f9'}}}}});
 }
 
-async function loadLaporan(filters={}){laporanData=await api({action:'getLaporan',...filters});renderLaporan(laporanData.rows);}
+async function loadLaporan(filters={}){laporanData=await api({action:'getLaporan',...filters});renderLaporan(laporanData.rows);if($('profesi-progress'))renderProfesiProgress();}
 async function hapusLaporan(rowIndex){
   if(!confirm('Yakin hapus data observasi ini? Data tidak bisa dikembalikan.'))return;
   try{showLoading('Menghapus data…');await api({},{action:'deleteLaporan',data:{_rowIndex:rowIndex}});showToast('✅ Data berhasil dihapus!');await loadLaporan();await loadDashboard(dashFilters);}catch(e){showToast('❌ '+e.message);}hideLoading();
