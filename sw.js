@@ -27,7 +27,7 @@ self.addEventListener('activate', e => {
 // Fetch: network only — tidak cache apapun
 // Biarkan browser handle seperti biasa
 self.addEventListener('fetch', e => {
-  e.respondWith(fetch(e.request).catch(() => {
+  e.respondWith(fetch(e.request, { cache: 'no-store' }).catch(() => {
     // Kalau offline, return halaman offline minimal
     if(e.request.mode === 'navigate'){
       return new Response(
