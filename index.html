@@ -511,15 +511,23 @@ async function loadMaster(){
   populateAreaDropdown();
 }
 function populateAreaDropdown(){
-  const sel=$('ma-area');
-  const current=sel.value;
-  while(sel.options.length>1)sel.remove(1);
-  Object.keys(masterData.byArea).sort().forEach(area=>{
-    const o=document.createElement('option');
-    o.value=o.textContent=area;
-    sel.insertBefore(o,sel.lastElementChild);
+  const areas=Object.keys(masterData.byArea).sort();
+  // Dropdown Area di Standar APD, Input Observasi, Edit Laporan, dan Filter
+  ['ma-area','in-area','ed-area','f-area'].forEach(id=>{
+    const sel=$(id),current=sel.value;
+    const placeholder=sel.options[0];
+    const buatBaru=sel.querySelector('option[value="__new__"]');
+    sel.innerHTML='';
+    sel.appendChild(placeholder);
+    areas.forEach(area=>{
+      const o=document.createElement('option');
+      o.value=o.textContent=area;
+      sel.appendChild(o);
+    });
+    if(buatBaru)sel.appendChild(buatBaru);
+    sel.value=current;
+    if(sel.selectedIndex<0)sel.value='';
   });
-  if(current)sel.value=current;
 }
 function renderMasterTabs(){
   const tabs=$('master-tabs');tabs.innerHTML='';
@@ -593,10 +601,14 @@ $('btn-simpan-edit-master').addEventListener('click',async()=>{
 function renderMaAPDGrid(){
   $('ma-apd-grid').innerHTML=APD_COLS.map(a=>`<label class="apd-item" for="ma-chk-${a.mKey}"><input type="checkbox" id="ma-chk-${a.mKey}" data-mkey="${a.mKey}"/><span>${a.label}</span></label>`).join('');
 }
-$('ma-area').addEventListener('change',function(){$('ma-area-new-wrap').style.display=this.value==='__new__'?'block':'none';});
+$('ma-area').addEventListener('change',function(){const baru=this.value==='__new__';$('ma-area-new-wrap').style.display=baru?'block':'none';if(baru)$('ma-area-new').focus();});
 $('btn-ma-simpan').addEventListener('click',async()=>{
   let area=$('ma-area').value;
-  if(area==='__new__')area=$('ma-area-new').value.trim();
+  if(area==='__new__'){
+    area=$('ma-area-new').value.trim();
+    // pakai nama yang sudah ada kalau hanya beda huruf besar/kecil
+    area=Object.keys(masterData?.byArea||{}).find(a=>a.toLowerCase()===area.toLowerCase())||area;
+  }
   const tindakan=$('ma-tindakan').value.trim();
   if(!area){showToast('⚠️ Pilih atau isi Area');return;}
   if(!tindakan){showToast('⚠️ Isi Jenis Tindakan');return;}
